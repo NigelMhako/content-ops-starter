@@ -1,0 +1,14 @@
+{
+  "name": "content-ops-starter",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present dev",
+    "lint": "pnpm --filter @content-ops/api lint",
+    "test": "pnpm --filter @content-ops/api test"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3"
+  }
+}
