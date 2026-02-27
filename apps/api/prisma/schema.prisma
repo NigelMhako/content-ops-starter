@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  COOK
+  ADMIN
+}
+
+enum CookStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VerificationDocumentType {
+  ID
+  HYGIENE_CERT
+  COUNCIL_REG
+}
+
+enum VerificationDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Currency {
+  GBP
+}
+
+enum Allergen {
+  CELERY
+  CEREALS_CONTAINING_GLUTEN
+  CRUSTACEANS
+  EGGS
+  FISH
+  LUPIN
+  MILK
+  MOLLUSCS
+  MUSTARD
+  NUTS
+  PEANUTS
+  SESAME
+  SOYBEANS
+  SULPHUR_DIOXIDE_AND_SULPHITES
+}
+
+enum DeliveryMode {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  CREATED
+  PAID
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id                 String                  @id @default(cuid())
+  email              String                  @unique
+  phone              String                  @unique
+  passwordHash       String
+  roles              Role[]
+  createdAt          DateTime                @default(now())
+  cookProfile        CookProfile?
+  customerOrders     Order[]                 @relation("CustomerOrders")
+  sentMessages       Message[]               @relation("SentMessages")
+  receivedMessages   Message[]               @relation("ReceivedMessages")
+  reviews            Review[]                @relation("CustomerReviews")
+  reviewedDocuments  VerificationDocument[]  @relation("ReviewedDocuments")
+  auditLogs          AuditLog[]              @relation("ActorAuditLogs")
+  refreshTokens      RefreshToken[]
+}
+
+
+model CookProfile {
+  userId                String
+  displayName           String
+  bio                   String
+  addressText           String
+  lat                   Decimal               @db.Decimal(9, 6)
+  lng                   Decimal               @db.Decimal(9, 6)
+  status                CookStatus            @default(PENDING)
+  verificationBadge     Boolean               @default(false)
+  verificationBadgeAt   DateTime?
+  verificationBadgeNote String?
+  stripeConnectAccountId String?
+  createdAt             DateTime              @default(now())
+  user                  User                  @relation(fields: [userId], references: [id])
+  verificationDocuments VerificationDocument[]
+  meals                 Meal[]
+  availabilities        Availability[]
+  orders                Order[]
+  reviews               Review[]
+
+  @@id([userId])
+}
+
+model VerificationDocument {
+  id                String                     @id @default(cuid())
+  cookProfileId     String
+  type              VerificationDocumentType
+  url               String
+  status            VerificationDocumentStatus @default(PENDING)
+  reviewedByAdminId String?
+  reviewedAt        DateTime?
+  createdAt         DateTime                   @default(now())
+  cookProfile       CookProfile                @relation(fields: [cookProfileId], references: [userId])
+  reviewedByAdmin   User?                      @relation("ReviewedDocuments", fields: [reviewedByAdminId], references: [id])
+}
+
+model Meal {
+  id            String      @id @default(cuid())
+  cookProfileId String
+  title         String
+  description   String
+  pricePence    Int
+  currency      Currency    @default(GBP)
+  ingredients   String[]
+  allergens     Allergen[]
+  photos        String[]
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  cookProfile   CookProfile @relation(fields: [cookProfileId], references: [userId])
+  orderItems    OrderItem[]
+}
+
+model Availability {
+  id            String      @id @default(cuid())
+  cookProfileId String
+  dayOfWeek     Int
+  startTime     String
+  endTime       String
+  cookProfile   CookProfile @relation(fields: [cookProfileId], references: [userId])
+
+  @@unique([cookProfileId, dayOfWeek, startTime, endTime])
+}
+
+model Order {
+  id                    String       @id @default(cuid())
+  customerId            String
+  cookProfileId         String
+  status                OrderStatus  @default(CREATED)
+  totalPence            Int
+  platformFeePence      Int
+  stripePaymentIntentId String?
+  deliveryMode          DeliveryMode
+  createdAt             DateTime     @default(now())
+  customer              User         @relation("CustomerOrders", fields: [customerId], references: [id])
+  cookProfile           CookProfile  @relation(fields: [cookProfileId], references: [userId])
+  items                 OrderItem[]
+  review                Review?
+  messages              Message[]
+}
+
+model OrderItem {
+  id            String @id @default(cuid())
+  orderId       String
+  mealId        String
+  qty           Int
+  unitPricePence Int
+  order         Order  @relation(fields: [orderId], references: [id])
+  meal          Meal   @relation(fields: [mealId], references: [id])
+}
+
+model Review {
+  id            String      @id @default(cuid())
+  orderId       String      @unique
+  customerId    String
+  cookProfileId String
+  rating        Int
+  comment       String?
+  createdAt     DateTime    @default(now())
+  order         Order       @relation(fields: [orderId], references: [id])
+  customer      User        @relation("CustomerReviews", fields: [customerId], references: [id])
+  cookProfile   CookProfile @relation(fields: [cookProfileId], references: [userId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  orderId    String
+  fromUserId String
+  toUserId   String
+  body       String
+  createdAt  DateTime @default(now())
+  order      Order    @relation(fields: [orderId], references: [id])
+  fromUser   User     @relation("SentMessages", fields: [fromUserId], references: [id])
+  toUser     User     @relation("ReceivedMessages", fields: [toUserId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actorUser   User     @relation("ActorAuditLogs", fields: [actorUserId], references: [id])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
